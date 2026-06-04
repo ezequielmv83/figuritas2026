@@ -511,7 +511,6 @@ input,select,textarea{font-family:inherit}
     <div id="tab-content-want" style="display:none">
       <div class="sticker-toolbar">
         <input type="text" id="want-search" placeholder="Buscar por país o número..." oninput="renderWant()"/>
-        <button class="btn-sm btn-scan" onclick="openScanner('want')">📷 Escanear</button>
         <button class="btn-sm btn-add" onclick="openManual('want')">+ Agregar</button>
       </div>
       <div class="sticker-grid" id="want-grid"></div>
@@ -564,32 +563,88 @@ input,select,textarea{font-family:inherit}
 
 <!-- ══════════════ SCANNER MODAL ══════════════ -->
 <div class="modal-overlay" id="scanner-modal">
-  <div class="modal">
+  <div class="modal" style="max-width:520px">
     <button class="modal-close" onclick="closeScanner()">✕</button>
     <div class="modal-title">📷 Escanear Figurita</div>
     <p style="font-size:12px;color:var(--muted);margin-bottom:14px">
-      Fotografiá o subí la parte <b>trasera</b> de la figurita — se detectan país y número automáticamente
+      Apuntá la cámara a la parte trasera. El código <b>URU 12</b> (esquina superior derecha) se lee automáticamente.
     </p>
-    <div class="scan-area" id="scan-drop" ondrop="handleDrop(event)" ondragover="event.preventDefault();this.classList.add('drag-over')" ondragleave="this.classList.remove('drag-over')">
-      <img id="scan-preview" alt="preview"/>
-      <div id="scan-placeholder">
-        <div style="font-size:36px;margin-bottom:8px">🃏</div>
-        <p style="font-size:13px;color:var(--muted)">Arrastrá una imagen aquí o usá el botón</p>
-      </div>
-      <button class="btn-sm btn-scan" style="margin-top:12px" onclick="document.getElementById('scan-file').click()">
-        Seleccionar imagen
-      </button>
-      <input type="file" id="scan-file" accept="image/*" capture="environment" style="display:none" onchange="handleFile(event)"/>
+
+    <!-- MODO SELECTOR -->
+    <div style="display:flex;gap:8px;margin-bottom:14px" id="scan-mode-btns">
+      <button class="btn-sm" id="btn-mode-cam" onclick="setScanMode('cam')"
+        style="flex:1;background:var(--green2);color:white;border:none">📷 Cámara en vivo</button>
+      <button class="btn-sm" id="btn-mode-file" onclick="setScanMode('file')"
+        style="flex:1;background:var(--dark3);color:var(--muted);border:1px solid var(--border)">🖼 Subir foto</button>
     </div>
-    <div class="scan-result" id="scan-result">
+
+    <!-- CÁMARA EN VIVO -->
+    <div id="scan-cam-section">
+      <div style="position:relative;border-radius:12px;overflow:hidden;background:#000;margin-bottom:10px">
+        <video id="scan-video" autoplay playsinline muted
+          style="width:100%;display:block;border-radius:12px;max-height:260px;object-fit:cover"></video>
+        <!-- Overlay: marca esquina sup derecha -->
+        <div style="position:absolute;inset:0;pointer-events:none">
+          <!-- Recuadro guía esquina sup derecha -->
+          <div style="position:absolute;top:6%;right:4%;width:28%;height:18%;
+            border:2px solid var(--gold);border-radius:6px;
+            box-shadow:0 0 0 1000px rgba(0,0,0,.35);
+            background:transparent">
+          </div>
+          <div style="position:absolute;top:6%;right:4%;width:28%;
+            margin-top:-18px;text-align:center;font-size:9px;color:var(--gold);
+            font-weight:700;letter-spacing:.5px">CÓDIGO AQUÍ</div>
+        </div>
+        <canvas id="scan-canvas" style="display:none"></canvas>
+      </div>
+      <div style="display:flex;gap:8px;margin-bottom:10px">
+        <button class="btn-full btn-gold" onclick="captureFrame()" style="flex:2;padding:11px">
+          📸 Capturar
+        </button>
+        <button class="btn-sm" onclick="toggleFlash()" id="flash-btn"
+          style="background:var(--dark3);color:var(--muted);border:1px solid var(--border);padding:11px 14px">
+          🔦
+        </button>
+      </div>
+    </div>
+
+    <!-- SUBIR FOTO -->
+    <div id="scan-file-section" style="display:none">
+      <div class="scan-area" id="scan-drop"
+        ondrop="handleDrop(event)"
+        ondragover="event.preventDefault();this.classList.add('drag-over')"
+        ondragleave="this.classList.remove('drag-over')"
+        style="margin-bottom:10px">
+        <img id="scan-preview" alt="preview" style="max-width:100%;border-radius:8px;display:none;margin:0 auto 8px"/>
+        <div id="scan-placeholder">
+          <div style="font-size:32px;margin-bottom:6px">🃏</div>
+          <p style="font-size:12px;color:var(--muted)">Arrastrá la foto aquí o usá el botón</p>
+        </div>
+        <button class="btn-sm btn-scan" style="margin-top:10px"
+          onclick="document.getElementById('scan-file-input').click()">
+          Elegir imagen
+        </button>
+        <input type="file" id="scan-file-input" accept="image/*" style="display:none" onchange="handleFile(event)"/>
+      </div>
+    </div>
+
+    <!-- RESULTADO OCR -->
+    <div class="scan-result" id="scan-result" style="display:none">
+      <div style="font-size:11px;color:var(--muted);margin-bottom:8px">✏️ Verificá o corregí los datos detectados:</div>
       <div class="sr-row">
-        <div class="field"><label>País detectado</label><input type="text" id="sr-country" placeholder="Ej: Argentina"/></div>
-        <div class="field"><label>Número</label><input type="number" id="sr-number" placeholder="Ej: 42"/></div>
+        <div class="field">
+          <label>País</label>
+          <select id="sr-country-sel" style="width:100%;padding:9px 12px;background:var(--dark3);border:1px solid var(--border);border-radius:9px;color:var(--text);font-size:13px;outline:none">
+            <option value="">— País —</option>
+          </select>
+        </div>
+        <div class="field"><label>Número</label><input type="number" id="sr-number" placeholder="12" min="1" max="700"/></div>
         <div class="field"><label>Cantidad</label><input type="number" id="sr-qty" value="1" min="1" max="99"/></div>
       </div>
       <div class="scan-status" id="scan-status"></div>
     </div>
-    <button class="btn-full btn-green" id="scan-confirm" onclick="confirmScan()" style="display:none">
+
+    <button class="btn-full btn-green" id="scan-confirm" onclick="confirmScan()" style="display:none;margin-top:4px">
       ✔ Confirmar y agregar
     </button>
   </div>
@@ -920,91 +975,292 @@ function removeSticker(list, idx){
 }
 
 // ════════════════════════════════════════
-// SCANNER
+// PANINI CODE MAP — URU → Uruguay, etc.
+// ════════════════════════════════════════
+const PANINI_CODES = {
+  // América
+  ARG:"Argentina", BRA:"Brasil", URU:"Uruguay", COL:"Colombia",
+  ECU:"Ecuador", CHI:"Chile", PAR:"Paraguay", PER:"Perú",
+  VEN:"Venezuela", MEX:"México", USA:"Estados Unidos", CAN:"Canadá",
+  CRC:"Costa Rica", HON:"Honduras", PAN:"Panamá", JAM:"Jamaica",
+  // Europa
+  ESP:"España", FRA:"Francia", ENG:"Inglaterra", ITA:"Italia",
+  GER:"Alemania", POR:"Portugal", NED:"Países Bajos", BEL:"Bélgica",
+  CRO:"Croacia", SUI:"Suiza", SRB:"Serbia", POL:"Polonia",
+  DEN:"Dinamarca", SWE:"Suecia", AUT:"Austria", CZE:"República Checa",
+  HUN:"Hungría", ROM:"Rumania", UKR:"Ucrania", TUR:"Turquía",
+  RUS:"Rusia",
+  // África
+  MAR:"Marruecos", SEN:"Senegal", NGA:"Nigeria", GHA:"Ghana",
+  CMR:"Camerún", RSA:"Sudáfrica", EGY:"Egipto", MLI:"Malí",
+  KEN:"Kenia",
+  // Asia/Oceanía
+  JPN:"Japón", KOR:"Corea del Sur", IRN:"Irán", AUS:"Australia",
+  NZL:"Nueva Zelanda", IRQ:"Irak", IDN:"Indonesia",
+  // Especiales
+  QAT:"Qatar",
+  // Álbum
+  ALB:"Álbum", EST:"Estadios", MAS:"Mascotas",
+};
+
+// Populate sr-country-sel select
+window.addEventListener('DOMContentLoaded',()=>{
+  const sel = document.getElementById('sr-country-sel');
+  if(sel){
+    TEAMS.forEach(t=>{
+      const o = document.createElement('option');
+      o.value = t.name; o.textContent = `${t.flag} ${t.name}`;
+      sel.appendChild(o);
+    });
+  }
+});
+
+// ════════════════════════════════════════
+// SCANNER STATE
+// ════════════════════════════════════════
+let cameraStream = null;
+let flashTrack   = null;
+let currentScanInput = 'cam'; // 'cam' | 'file'
+
+function setScanMode(mode){
+  currentScanInput = mode;
+  document.getElementById('scan-cam-section').style.display  = mode==='cam'  ? 'block':'none';
+  document.getElementById('scan-file-section').style.display = mode==='file' ? 'block':'none';
+  document.getElementById('btn-mode-cam').style.background   = mode==='cam'  ? 'var(--green2)':'var(--dark3)';
+  document.getElementById('btn-mode-cam').style.color        = mode==='cam'  ? 'white':'var(--muted)';
+  document.getElementById('btn-mode-file').style.background  = mode==='file' ? 'var(--green2)':'var(--dark3)';
+  document.getElementById('btn-mode-file').style.color       = mode==='file' ? 'white':'var(--muted)';
+  if(mode==='cam') startCamera();
+  else stopCamera();
+}
+
+async function startCamera(){
+  stopCamera();
+  try {
+    cameraStream = await navigator.mediaDevices.getUserMedia({
+      video:{ facingMode:'environment', width:{ideal:1280}, height:{ideal:720} }
+    });
+    const v = document.getElementById('scan-video');
+    v.srcObject = cameraStream;
+    // Store flash track if available
+    const track = cameraStream.getVideoTracks()[0];
+    if(track) flashTrack = track;
+  } catch(e){
+    document.getElementById('scan-status').textContent='⚠ Sin acceso a cámara. Usá "Subir foto".';
+    document.getElementById('scan-result').style.display='block';
+    setScanMode('file');
+  }
+}
+
+function stopCamera(){
+  if(cameraStream){ cameraStream.getTracks().forEach(t=>t.stop()); cameraStream=null; }
+  flashTrack=null;
+}
+
+async function toggleFlash(){
+  if(!flashTrack) return;
+  try {
+    const caps = flashTrack.getCapabilities();
+    if(!caps.torch) return;
+    const settings = flashTrack.getSettings();
+    await flashTrack.applyConstraints({advanced:[{torch:!settings.torch}]});
+    document.getElementById('flash-btn').style.color = settings.torch ? 'var(--muted)' : 'var(--gold)';
+  } catch(e){}
+}
+
+// ════════════════════════════════════════
+// SCANNER OPEN / CLOSE
 // ════════════════════════════════════════
 function openScanner(mode){
-  scanMode=mode;
+  scanMode = mode; // 'have' only now
+  resetScanResult();
   document.getElementById('scanner-modal').classList.add('open');
-  document.getElementById('scan-preview').style.display='none';
-  document.getElementById('scan-placeholder').style.display='block';
+  setScanMode('cam');
+}
+
+function closeScanner(){
+  stopCamera();
+  document.getElementById('scanner-modal').classList.remove('open');
+}
+
+function resetScanResult(){
   document.getElementById('scan-result').style.display='none';
   document.getElementById('scan-confirm').style.display='none';
-  document.getElementById('scan-file').value='';
+  document.getElementById('scan-status').textContent='';
+  document.getElementById('sr-number').value='';
+  document.getElementById('sr-qty').value='1';
+  const sel = document.getElementById('sr-country-sel');
+  if(sel) sel.value='';
+  // reset file preview
+  const prev = document.getElementById('scan-preview');
+  if(prev){ prev.style.display='none'; prev.src=''; }
+  const ph = document.getElementById('scan-placeholder');
+  if(ph) ph.style.display='block';
 }
-function closeScanner(){ document.getElementById('scanner-modal').classList.remove('open'); }
 
+// ════════════════════════════════════════
+// CAPTURE FROM CAMERA
+// ════════════════════════════════════════
+function captureFrame(){
+  const video  = document.getElementById('scan-video');
+  const canvas = document.getElementById('scan-canvas');
+  if(!video.videoWidth){ 
+    document.getElementById('scan-status').textContent='⚠ Cámara no lista, esperá un momento.';
+    document.getElementById('scan-result').style.display='block';
+    return;
+  }
+
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+
+  // Crop: esquina superior derecha — 30% ancho, 20% alto
+  const cropX = Math.floor(vw * 0.68);
+  const cropY = Math.floor(vh * 0.04);
+  const cropW = Math.floor(vw * 0.30);
+  const cropH = Math.floor(vh * 0.20);
+
+  // Escalamos el crop x3 para mejor OCR
+  const scale = 3;
+  canvas.width  = cropW * scale;
+  canvas.height = cropH * scale;
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  // Filtros para mejorar contraste
+  ctx.filter = 'contrast(1.8) brightness(1.2) grayscale(1)';
+  ctx.drawImage(video, cropX, cropY, cropW, cropH, 0, 0, canvas.width, canvas.height);
+
+  const dataUrl = canvas.toDataURL('image/png');
+  runOCR(dataUrl);
+}
+
+// ════════════════════════════════════════
+// FILE INPUT
+// ════════════════════════════════════════
 function handleDrop(e){
   e.preventDefault();
   document.getElementById('scan-drop').classList.remove('drag-over');
   const file = e.dataTransfer.files[0];
-  if(file) processImage(file);
+  if(file) handleFile({target:{files:[file]}});
 }
 function handleFile(e){
   const file = e.target.files[0];
-  if(file) processImage(file);
-}
-
-function processImage(file){
+  if(!file) return;
   const reader = new FileReader();
-  reader.onload = async (ev)=>{
-    const img = document.getElementById('scan-preview');
-    img.src = ev.target.result;
-    img.style.display='block';
+  reader.onload = ev=>{
+    const prev = document.getElementById('scan-preview');
+    prev.src = ev.target.result;
+    prev.style.display='block';
     document.getElementById('scan-placeholder').style.display='none';
-    document.getElementById('scan-status').textContent='🔍 Analizando imagen con OCR...';
-    document.getElementById('scan-result').style.display='block';
-    document.getElementById('scan-confirm').style.display='none';
-    document.getElementById('sr-country').value='';
-    document.getElementById('sr-number').value='';
-    document.getElementById('sr-qty').value='1';
-
-    try {
-      const result = await Tesseract.recognize(ev.target.result,'spa+eng',{
-        logger: m=>{ if(m.status==='recognizing text') document.getElementById('scan-status').textContent=`🔍 OCR: ${Math.round(m.progress*100)}%`; }
-      });
-      const text = result.data.text;
-      parseOCR(text);
-    } catch(err){
-      document.getElementById('scan-status').textContent='⚠ Error al leer la imagen. Completá manualmente.';
-      document.getElementById('scan-confirm').style.display='block';
-    }
+    // Crop esquina sup derecha de la foto subida
+    cropAndOCR(ev.target.result);
   };
   reader.readAsDataURL(file);
 }
 
-function parseOCR(text){
-  // Buscar número: secuencias de 1-3 dígitos que parezcan número de figurita
-  const numMatch = text.match(/\b([1-9]\d{0,2})\b/g);
-  let bestNum = '';
-  if(numMatch){
-    // Preferimos números entre 1-700
-    const valid = numMatch.map(Number).filter(n=>n>=1&&n<=700);
-    if(valid.length) bestNum = valid[0];
-  }
+function cropAndOCR(dataUrl){
+  const img = new Image();
+  img.onload = ()=>{
+    const canvas = document.createElement('canvas');
+    const vw = img.naturalWidth;
+    const vh = img.naturalHeight;
+    const cropX = Math.floor(vw * 0.60);
+    const cropY = Math.floor(vh * 0.02);
+    const cropW = Math.floor(vw * 0.38);
+    const cropH = Math.floor(vh * 0.22);
+    const scale = 3;
+    canvas.width  = cropW * scale;
+    canvas.height = cropH * scale;
+    const ctx = canvas.getContext('2d');
+    ctx.filter = 'contrast(2) brightness(1.1) grayscale(1)';
+    ctx.drawImage(img, cropX, cropY, cropW, cropH, 0, 0, canvas.width, canvas.height);
+    runOCR(canvas.toDataURL('image/png'));
+  };
+  img.src = dataUrl;
+}
 
-  // Buscar país
-  let foundCountry = '';
-  const textLow = text.toLowerCase();
-  for(const t of TEAMS){
-    const name = t.name.toLowerCase();
-    if(textLow.includes(name)){
-      foundCountry = t.name; break;
+// ════════════════════════════════════════
+// OCR ENGINE
+// ════════════════════════════════════════
+async function runOCR(dataUrl){
+  document.getElementById('scan-result').style.display='block';
+  document.getElementById('scan-confirm').style.display='none';
+  document.getElementById('scan-status').textContent='🔍 Leyendo código...';
+
+  try {
+    const result = await Tesseract.recognize(dataUrl, 'eng', {
+      tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ',
+      logger: m=>{
+        if(m.status==='recognizing text')
+          document.getElementById('scan-status').textContent=`🔍 Leyendo... ${Math.round(m.progress*100)}%`;
+      }
+    });
+    parsePaniniCode(result.data.text);
+  } catch(err){
+    document.getElementById('scan-status').textContent='⚠ Error de OCR. Ingresá los datos manualmente.';
+    document.getElementById('scan-confirm').style.display='block';
+  }
+}
+
+// ════════════════════════════════════════
+// PARSE PANINI CODE  →  "URU 12"
+// ════════════════════════════════════════
+function parsePaniniCode(rawText){
+  const text = rawText.toUpperCase().replace(/[^A-Z0-9 \n]/g,' ').replace(/\s+/g,' ').trim();
+
+  // Patrón primario: 2-3 letras mayúsculas seguido de 1-3 dígitos (con o sin espacio)
+  const primary = text.match(/\b([A-Z]{2,3})\s*([0-9]{1,3})\b/g);
+  let foundCode = null, foundNum = null;
+
+  if(primary){
+    for(const match of primary){
+      const parts = match.match(/([A-Z]{2,3})\s*([0-9]{1,3})/);
+      if(parts){
+        const code = parts[1];
+        const num  = parseInt(parts[2]);
+        if(PANINI_CODES[code] && num>=1 && num<=700){
+          foundCode = code; foundNum = num; break;
+        }
+      }
     }
-    // Check english version
-    const eng = name.replace(/é/g,'e').replace(/á/g,'a').replace(/í/g,'i').replace(/ó/g,'o').replace(/ú/g,'u').replace(/ñ/g,'n');
-    if(textLow.includes(eng)){ foundCountry = t.name; break; }
   }
 
-  document.getElementById('sr-number').value = bestNum;
-  document.getElementById('sr-country').value = foundCountry;
-  document.getElementById('scan-status').textContent = foundCountry||bestNum
-    ? `✅ Detectado: ${foundCountry||'?'} #${bestNum||'?'} — Verificá y corregí si es necesario`
-    : '⚠ No se pudo detectar automáticamente. Completá los datos.';
+  // Fallback: buscar código solo (sin número claro)
+  if(!foundCode){
+    for(const code of Object.keys(PANINI_CODES)){
+      if(text.includes(code)){ foundCode=code; break; }
+    }
+  }
+  // Fallback número
+  if(!foundNum){
+    const nums = text.match(/\b([1-9][0-9]{0,2})\b/g);
+    if(nums){
+      const valid = nums.map(Number).filter(n=>n>=1&&n<=700);
+      if(valid.length) foundNum = valid[0];
+    }
+  }
+
+  const countryName = foundCode ? PANINI_CODES[foundCode] : '';
+  const sel = document.getElementById('sr-country-sel');
+  if(sel) sel.value = countryName || '';
+  document.getElementById('sr-number').value = foundNum || '';
+
+  if(countryName && foundNum){
+    document.getElementById('scan-status').textContent =
+      `✅ Detectado: ${getTeam(countryName).flag} ${countryName} #${foundNum} — Verificá antes de confirmar`;
+  } else if(countryName || foundNum){
+    document.getElementById('scan-status').textContent =
+      `⚠ Parcial: ${countryName||'?'} #${foundNum||'?'} — Completá lo que falta`;
+  } else {
+    document.getElementById('scan-status').textContent =
+      '⚠ No se detectó el código. Intentá capturar de nuevo o ingresá manualmente.';
+  }
   document.getElementById('scan-confirm').style.display='block';
 }
 
 function confirmScan(){
-  const country = document.getElementById('sr-country').value.trim();
+  const sel     = document.getElementById('sr-country-sel');
+  const country = sel ? sel.value.trim() : '';
   const number  = parseInt(document.getElementById('sr-number').value);
   const qty     = parseInt(document.getElementById('sr-qty').value)||1;
   if(!country||!number){ alert('Completá país y número antes de confirmar.'); return; }
@@ -1285,7 +1541,7 @@ function firebaseError(e){
 
 // Close modals on overlay click
 document.getElementById('scanner-modal').addEventListener('click',e=>{
-  if(e.target===document.getElementById('scanner-modal')) closeScanner();
+  if(e.target===document.getElementById('scanner-modal')){ stopCamera(); closeScanner(); }
 });
 document.getElementById('manual-modal').addEventListener('click',e=>{
   if(e.target===document.getElementById('manual-modal')) closeManual();
